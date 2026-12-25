@@ -1,9 +1,9 @@
 name: Retry jobs without a runner
 
-# GitHub gives up on a hosted job it cannot place (common for macOS when its capacity is short) and has no setting to queue it again.
+# GitHub gives up on a hosted job it cannot place (common for macOS when its capacity is short) and has no setting to queue it again. The asset builds of a release queue their own again, because GitHub starts nothing when a run that a workflow dispatched completes.
 on:
   workflow_run:
-    workflows: [CI, Release assets]
+    workflows: [CI]
     types: [completed]
 
 permissions:
@@ -24,5 +24,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.event.workflow_run.id }}
-          WORKFLOW: ${{ github.event.workflow_run.name }}
           ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
