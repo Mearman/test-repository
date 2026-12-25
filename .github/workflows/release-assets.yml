@@ -86,7 +86,7 @@ jobs:
     env:
       RUSTC_WRAPPER: sccache
     steps:
-    - run: if [ "${{ inputs.try }}" = 1 ]; then echo "::error::The job was not acquired by Runner of type hosted even after multiple attempts"; exit 1; fi; mkdir dist && echo cascade-aarch64-macos.tar.gz > dist/cascade-aarch64-macos.tar.gz && sha256sum dist/cascade-aarch64-macos.tar.gz | cut -c1-64 > dist/cascade-aarch64-macos.tar.gz.sha256
+    - run: '[ "$GITHUB_RUN_ATTEMPT" != 1 ] || exit 1; mkdir dist && echo cascade-aarch64-macos.tar.gz > dist/cascade-aarch64-macos.tar.gz && sha256sum dist/cascade-aarch64-macos.tar.gz | cut -c1-64 > dist/cascade-aarch64-macos.tar.gz.sha256'
       shell: bash
     - name: Upload to release
       shell: bash
@@ -468,56 +468,6 @@ jobs:
         TAG: ${{ inputs.tag }}
       run: "latest=$(gh release view --repo \"$GITHUB_REPOSITORY\" --json tagName --jq .tagName)\nif [ \"$latest\" != \"$TAG\" ]; then\n  echo \"::error::$latest has superseded $TAG\"\n  exit 1\nfi\n"
     - run: sleep 5
-  retry:
-    name: Queue unplaced jobs again
-    needs:
-    - plan
-    - release-android
-    - release-ios-ipa
-    - release-ios-simulator
-    - build-macos-arm
-    - build-macos-x86
-    - build-linux-x86
-    - build-linux-arm
-    - build-windows-x86
-    - build-relay-macos-arm
-    - build-relay-macos-x86
-    - build-relay-linux-x86
-    - build-relay-linux-arm
-    - publish
-    - update-tap
-    - update-scoop
-    - verify-brew-macos
-    - verify-brew-linux
-    - verify-scoop
-    - smoke-macos
-    - smoke-linux
-    - smoke-windows
-    - docker-amd64
-    - docker-arm64
-    - docker-manifest
-    - docker-daemon-amd64
-    - docker-daemon-arm64
-    - docker-daemon-manifest
-    - update-tap-relay
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: write
-      checks: read
-      contents: read
-    steps:
-    - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
-    - run: .github/scripts/retry-unacquired.sh
-      env:
-        GH_TOKEN: ${{ github.token }}
-        REPO: ${{ github.repository }}
-        RUN_ID: ${{ github.run_id }}
-        ATTEMPT: ${{ github.run_attempt }}
-        REF: ${{ github.ref_name }}
-        TAG: ${{ inputs.tag }}
-        TRY: ${{ inputs.try }}
 'on':
   workflow_dispatch:
     inputs:
@@ -525,7 +475,3 @@ jobs:
         description: The release to complete, such as cascade-v1.2.3
         type: string
         required: true
-      try:
-        description: How many runs have been started for the release, which bounds those that `retry` starts
-        type: number
-        default: 1
