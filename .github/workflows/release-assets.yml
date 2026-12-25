@@ -359,6 +359,7 @@ jobs:
   docker-amd64:
     name: Docker image (amd64)
     needs: plan
+    if: inputs.try == 1
     timeout-minutes: 30
     runs-on: ubuntu-latest
     permissions:
@@ -372,6 +373,7 @@ jobs:
   docker-arm64:
     name: Docker image (arm64)
     needs: plan
+    if: inputs.try == 1
     timeout-minutes: 30
     runs-on: ubuntu-latest
     permissions:
@@ -385,10 +387,8 @@ jobs:
   docker-manifest:
     name: Docker manifest (ghcr.io)
     needs:
-    - publish
     - docker-amd64
     - docker-arm64
-    if: ${{ !cancelled() && !failure() }}
     timeout-minutes: 30
     runs-on: ubuntu-latest
     permissions:
@@ -400,13 +400,13 @@ jobs:
     - name: Create and push multi-arch manifest
       env:
         TAG: ${{ inputs.tag }}
-        GH_TOKEN: ${{ github.token }}
         DIGEST_AMD64: ${{ needs.docker-amd64.outputs.digest }}
         DIGEST_ARM64: ${{ needs.docker-arm64.outputs.digest }}
-      run: "tags=(--tag \"ghcr.io/${IMAGE_NAME}:${TAG#cascade-v}\")\nlatest=$(gh release view --repo \"$GITHUB_REPOSITORY\" --json tagName --jq .tagName)\nif [ \"$latest\" = \"$TAG\" ]; then\n  tags+=(--tag \"ghcr.io/${IMAGE_NAME}:latest\")\nfi\necho \"${tags[@]}\" \\\n  \"ghcr.io/${IMAGE_NAME}@${DIGEST_AMD64}\" \\\n  \"ghcr.io/${IMAGE_NAME}@${DIGEST_ARM64}\"\n"
+      run: "echo \\\n  --tag \"ghcr.io/${IMAGE_NAME}:${TAG#cascade-v}\" \\\n  \"ghcr.io/${IMAGE_NAME}@${DIGEST_AMD64}\" \\\n  \"ghcr.io/${IMAGE_NAME}@${DIGEST_ARM64}\"\n"
   docker-daemon-amd64:
     name: Docker daemon image (amd64)
     needs: plan
+    if: inputs.try == 1
     timeout-minutes: 60
     runs-on: ubuntu-latest
     permissions:
@@ -420,6 +420,7 @@ jobs:
   docker-daemon-arm64:
     name: Docker daemon image (arm64)
     needs: plan
+    if: inputs.try == 1
     timeout-minutes: 60
     runs-on: ubuntu-latest
     permissions:
@@ -433,10 +434,8 @@ jobs:
   docker-daemon-manifest:
     name: Docker daemon manifest (ghcr.io)
     needs:
-    - publish
     - docker-daemon-amd64
     - docker-daemon-arm64
-    if: ${{ !cancelled() && !failure() }}
     timeout-minutes: 30
     runs-on: ubuntu-latest
     permissions:
@@ -448,10 +447,34 @@ jobs:
     - name: Create and push multi-arch manifest
       env:
         TAG: ${{ inputs.tag }}
-        GH_TOKEN: ${{ github.token }}
         DIGEST_AMD64: ${{ needs.docker-daemon-amd64.outputs.digest }}
         DIGEST_ARM64: ${{ needs.docker-daemon-arm64.outputs.digest }}
-      run: "tags=(--tag \"ghcr.io/${IMAGE_NAME}:${TAG#cascade-v}\")\nlatest=$(gh release view --repo \"$GITHUB_REPOSITORY\" --json tagName --jq .tagName)\nif [ \"$latest\" = \"$TAG\" ]; then\n  tags+=(--tag \"ghcr.io/${IMAGE_NAME}:latest\")\nfi\necho \"${tags[@]}\" \\\n  \"ghcr.io/${IMAGE_NAME}@${DIGEST_AMD64}\" \\\n  \"ghcr.io/${IMAGE_NAME}@${DIGEST_ARM64}\"\n"
+      run: "echo \\\n  --tag \"ghcr.io/${IMAGE_NAME}:${TAG#cascade-v}\" \\\n  \"ghcr.io/${IMAGE_NAME}@${DIGEST_AMD64}\" \\\n  \"ghcr.io/${IMAGE_NAME}@${DIGEST_ARM64}\"\n"
+  docker-latest:
+    name: Move the latest image tags
+    needs:
+    - publish
+    - docker-manifest
+    - docker-daemon-manifest
+    if: ${{ !cancelled() && !failure() && needs.publish.outputs.latest == 'true' }}
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: latest-images
+      queue: max
+    steps:
+    - name: Stop unless this is still the latest release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TAG: ${{ inputs.tag }}
+      run: "latest=$(gh release view --repo \"$GITHUB_REPOSITORY\" --json tagName --jq .tagName)\nif [ \"$latest\" != \"$TAG\" ]; then\n  echo \"::error::$latest has superseded $TAG\"\n  exit 1\nfi\n"
+    - name: Tag the images of this release
+      env:
+        TAG: ${{ inputs.tag }}
+      run: "# ghcr.io rejects upper-case repository paths.\nfor image in \"ghcr.io/${GITHUB_REPOSITORY,,}\" \"ghcr.io/${GITHUB_REPOSITORY,,}-relay\"; do\n  echo --tag \"$image:latest\" \"$image:${TAG#cascade-v}\"\ndone\n"
   update-tap-relay:
     name: Update Homebrew tap (relay)
     needs: publish
@@ -499,6 +522,7 @@ jobs:
     - docker-daemon-amd64
     - docker-daemon-arm64
     - docker-daemon-manifest
+    - docker-latest
     - update-tap-relay
     if: always()
     runs-on: ubuntu-latest
