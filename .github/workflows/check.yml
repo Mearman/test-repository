@@ -1,0 +1,8 @@
+name: check
+on:
+  pull_request:
+jobs:
+  noop:
+    name: Required checks
+    runs-on: ubuntu-latest
+    steps: [{run: "true"}]

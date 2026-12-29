@@ -1,0 +1,161 @@
+{
+  "name": "go",
+  "on": {
+    "push": {
+      "branches": [
+        "exp-go"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "write",
+    "pull-requests": "read",
+    "checks": "read"
+  },
+  "jobs": {
+    "go": {
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "uses": "actions/checkout@v7",
+          "with": {
+            "ref": "exp-base"
+          }
+        },
+        {
+          "run": "c() { git -c user.name=r -c user.email=\"$1\" commit -qam \"$2\" && git push -q origin HEAD:exp-base; }\necho 2 > version.txt; echo 2 > CHANGELOG.md; c semantic-release-bot@martynus.net \"chore(release): 2 [skip ci]\"\necho 2b > version.txt; c \"41898282+github-actions[bot]@users.noreply.github.com\" \"chore(release): checksum [skip ci]\""
+        },
+        {
+          "id": "head",
+          "env": {
+            "GH_TOKEN": "${{ github.token }}"
+          },
+          "run": "echo \"sha=$(gh api repos/Mearman/test-repository/git/ref/heads/exp-topic --jq .object.sha)\" >> \"$GITHUB_OUTPUT\""
+        },
+        {
+          "uses": "ExaDev/merge-when@0fd94e84885043a6c37901efe7764fb2bef9d74e",
+          "with": {
+            "merge-method": "fast-forward",
+            "merge-token": "${{ github.token }}",
+            "head-sha": "${{ steps.head.outputs.sha }}",
+            "release-files": "scripts/release-version-files.txt",
+            "release-authors": "semantic-release-bot@martynus.net, 41898282+github-actions[bot]@users.noreply.github.com",
+            "when": "label: automerge\nbase: exp-base\ncheck: Required checks\n"
+          }
+        }
+      ]
+    },
+    "mutants": {
+      "name": "mutant ${{ matrix.mutant[0] }}",
+      "runs-on": "ubuntu-latest",
+      "strategy": {
+        "fail-fast": false,
+        "matrix": {
+          "mutant": [
+            [
+              "listed files",
+              "if ! contains \"$path\" \"${allowed[@]}\"",
+              "if false"
+            ],
+            [
+              "identity",
+              "if ! contains \"$email\" \"${release_authors[@]}\"",
+              "if false"
+            ],
+            [
+              "committer",
+              "for role in ae ce",
+              "for role in ae"
+            ],
+            [
+              "author",
+              "for role in ae ce",
+              "for role in ce"
+            ],
+            [
+              "pusher",
+              " and .actor.login == $pusher",
+              ""
+            ],
+            [
+              "pushed by itself",
+              ".before == $before and ",
+              ""
+            ],
+            [
+              "one parent",
+              "\"\" | *\" \"*)",
+              "\"\")"
+            ],
+            [
+              "status",
+              "[ \"$change\" != M ] || ",
+              ""
+            ],
+            [
+              "mode",
+              " || [ \"$old_mode\" != \"$new_mode\" ]",
+              ""
+            ],
+            [
+              "empty commit",
+              "if [ -z \"$changes\" ]; then",
+              "if false; then"
+            ],
+            [
+              "list changed by the pull request",
+              "if [ \"$path\" = \"$RELEASE_FILES\" ]",
+              "if false"
+            ],
+            [
+              "tree proof",
+              "!= \"$gained_changes\" ]",
+              "= never ]"
+            ],
+            [
+              "empty list",
+              "if [ \"${#allowed[@]}\" = 1 ]",
+              "if false"
+            ],
+            [
+              "branch put back",
+              "    restore_branch \"$rebased\"\n    [ \"$release_result\"",
+              "    [ \"$release_result\""
+            ],
+            [
+              "merge commits",
+              "    if [ \"$has_merge_commits\" = true ]; then\n      release_refusal",
+              "    if false; then\n      release_refusal"
+            ],
+            [
+              "fork",
+              "if [ \"$(jq -r '.isCrossRepository' <<<\"$pr\")\" = true ]",
+              "if false"
+            ]
+          ]
+        }
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@v7",
+          "with": {
+            "repository": "ExaDev/merge-when",
+            "ref": "0fd94e84885043a6c37901efe7764fb2bef9d74e"
+          }
+        },
+        {
+          "run": "npm ci --ignore-scripts >/dev/null"
+        },
+        {
+          "env": {
+            "M": "${{ toJSON(matrix.mutant) }}"
+          },
+          "run": "python3 - <<'PY'\nimport json, os, pathlib\n_, old, new = json.loads(os.environ[\"M\"])\np = pathlib.Path(\"merge.sh\"); s = p.read_text()\nassert s.count(old) == 1, s.count(old)\np.write_text(s.replace(old, new))\nPY\nbash -n merge.sh"
+        },
+        {
+          "run": "if npx bats test/release-commits.bats; then echo SURVIVED; exit 1; else echo KILLED; fi"
+        }
+      ]
+    }
+  }
+}
